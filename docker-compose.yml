@@ -1,0 +1,8 @@
+services:
+  shelly-bridge:
+    build: .
+    container_name: shelly-bridge
+    restart: unless-stopped
+    network_mode: host        # Nötig für mDNS, UDP Broadcast und Port 80
+    volumes:
+      - ./config.yaml:/config/config.yaml:ro
