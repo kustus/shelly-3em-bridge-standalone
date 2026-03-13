@@ -1,5 +1,6 @@
 # Private config with real credentials
 config.yaml
+*.state.json
 
 # Node.js build artifacts (docx generation)
 node_modules/

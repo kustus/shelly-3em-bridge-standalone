@@ -159,10 +159,12 @@ class ShellyBridge:
         self.host_ip: str | None = None
         self._ws_queues: set[asyncio.Queue] = set()
 
-        # UDP RPC config – set by Sys.SetConfig from cloud
+        # UDP RPC config – set by Sys.SetConfig from cloud, persisted to state file
         self.rpc_udp_dst: str | None = None   # "ip:port" of Hyper
         self.rpc_udp_port: int | None = None  # listen port
         self.udp_transport: Any = None         # UdpRpcTransport instance
+        self._config_path: str | None = None  # set in main() for state persistence
+        self._state_file: str | None = None   # derived from config path
 
         # Simulated restart tracking – offset monotonic clock so uptime resets
         self._boot_time: float = time.monotonic()
@@ -174,6 +176,33 @@ class ShellyBridge:
         self.mac_colon = ":".join(self.mac_clean[i:i+2] for i in range(0, 12, 2))
         self.device_id = f"{SHELLY_ID_PREFIX}-{self.mac_clean.lower()}"
         self.wifi_ssid = config.get("wifi_ssid", "WiFi")
+
+    def init_state_file(self, config_path: str) -> None:
+        """Set up state file path and load persisted state (rpc_udp_dst)."""
+        self._config_path = config_path
+        self._state_file = config_path.rsplit(".", 1)[0] + ".state.json"
+        try:
+            with open(self._state_file) as f:
+                state = json.loads(f.read())
+            dst = state.get("rpc_udp_dst")
+            if dst:
+                self.rpc_udp_dst = dst
+                _LOGGER.info("Restored rpc_udp_dst from state: %s", dst)
+        except (FileNotFoundError, json.JSONDecodeError):
+            pass  # no state file yet, that's fine
+
+    def save_state(self) -> None:
+        """Persist rpc_udp_dst so it survives a bridge restart."""
+        if not self._state_file:
+            return
+        state = {}
+        if self.rpc_udp_dst:
+            state["rpc_udp_dst"] = self.rpc_udp_dst
+        try:
+            with open(self._state_file, "w") as f:
+                f.write(json.dumps(state))
+        except OSError as exc:
+            _LOGGER.warning("Cannot save state: %s", exc)
 
     def get_device_info(self, ident: bool = False) -> dict[str, Any]:
         info = {
@@ -806,7 +835,7 @@ class UdpBroadcastListener:
         response = {
             "id": msg_id,
             "src": self._bridge.device_id,
-            "dst": "unknown",
+            "dst": src or "unknown",
             "result": result,
         }
         resp_data = json.dumps(response, **_COMPACT_JSON).encode("utf-8")
@@ -861,7 +890,7 @@ class UdpRpcTransport:
       3. Periodically pushes NotifyStatus datagrams to dst_addr (when set)
     """
 
-    PUSH_INTERVAL = 10  # seconds between periodic NotifyStatus pushes
+    PUSH_INTERVAL = 5  # seconds between periodic NotifyStatus pushes
 
     def __init__(self, bridge: ShellyBridge, listen_port: int,
                  dst_addr: str | None = None) -> None:
@@ -918,12 +947,14 @@ class UdpRpcTransport:
 
     async def _push_loop(self) -> None:
         """Periodically push NotifyStatus to the Hyper."""
-        try:
-            while self._running:
+        while self._running:
+            try:
                 await asyncio.sleep(self.PUSH_INTERVAL)
                 self._send_notify_status()
-        except asyncio.CancelledError:
-            raise
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                _LOGGER.warning("UDP push error (continuing): %s", exc)
 
     def _send_notify_status(self) -> None:
         """Build and send a NotifyStatus datagram to the Hyper."""
@@ -931,7 +962,7 @@ class UdpRpcTransport:
             return
         frame = {
             "src": self._bridge.device_id,
-            "dst": "*",
+            "dst": self._peer_id or "*",
             "method": "NotifyStatus",
             "params": {
                 "ts": time.time(),
@@ -939,7 +970,10 @@ class UdpRpcTransport:
             },
         }
         data = json.dumps(frame, **_COMPACT_JSON).encode("utf-8")
-        self._transport.sendto(data, (self._dst_host, self._dst_port))
+        try:
+            self._transport.sendto(data, (self._dst_host, self._dst_port))
+        except Exception as exc:
+            _LOGGER.warning("UDP sendto %s:%s failed: %s", self._dst_host, self._dst_port, exc)
 
     def send_notify_status_throttled(self) -> None:
         """Rate-limited push triggered by MQTT updates (max 1 per 2 sec)."""
@@ -1167,6 +1201,8 @@ class CloudClient:
                     self._bridge.rpc_udp_dst = dst_addr
                     self._bridge.rpc_udp_port = listen_port
                     self._bridge._cfg_rev += 1  # increment config revision
+                    self._bridge.save_state()   # persist for restart survival
+                    _LOGGER.info("Sys.SetConfig: rpc_udp_dst=%s", dst_addr)
                     # Update destination on existing transport (already listening)
                     if self._bridge.udp_transport:
                         self._bridge.udp_transport.set_destination(dst_addr)
@@ -1301,6 +1337,7 @@ async def main(config_path: str) -> None:
         config = yaml.safe_load(f)
 
     bridge = ShellyBridge(config)
+    bridge.init_state_file(config_path)  # restore rpc_udp_dst from last run
     loop = asyncio.get_event_loop()
 
     # 1. MQTT
@@ -1322,10 +1359,12 @@ async def main(config_path: str) -> None:
 
     # 4b. UDP RPC transport (Cloud-configured push to Hyper)
     udp_port = config.get("udp_rpc_port", 8006)
-    udp = UdpRpcTransport(bridge, udp_port)
+    udp = UdpRpcTransport(bridge, udp_port, dst_addr=bridge.rpc_udp_dst)
     await udp.start()
     bridge.udp_transport = udp
     bridge.rpc_udp_port = udp_port
+    if bridge.rpc_udp_dst:
+        _LOGGER.info("UDP push active from start → %s", bridge.rpc_udp_dst)
 
     # 5. Cloud client
     cloud = CloudClient(bridge)
