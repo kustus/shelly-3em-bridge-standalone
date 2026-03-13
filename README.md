@@ -201,8 +201,19 @@ UDP-Antworten verwenden kompaktes JSON ohne Leerzeichen (`separators=(",",":")`)
 – identisch zum echten Shelly-Firmware-Verhalten.
 
 ### Simulated Restart
-Wenn die Cloud oder der Hyper einen Reboot anfordern, wird der Uptime-Counter
+Wenn die Cloud oder der Hyper 2000 einen Reboot anfordern, wird der Uptime-Counter
 zurückgesetzt und die Cloud-Verbindung kurz getrennt/wiederhergestellt.
+
+### State-Persistenz
+Die UDP-Zieladresse des Hyper 2000 (`rpc_udp_dst`) wird bei `Sys.SetConfig` in einer
+`config.state.json` Datei gespeichert. Beim Neustart der Bridge wird diese Adresse
+automatisch wiederhergestellt – dadurch beginnt der lokale UDP-Push sofort, ohne auf
+eine erneute Cloud-Konfiguration warten zu müssen.
+
+### WiFi-Stabilität
+Der UDP-Push-Intervall beträgt 5 Sekunden. Zusätzlich wird bei jedem MQTT-Update ein
+rate-limited Push (max. 1x/2s) ausgelöst. Die Push-Loop ist crashsicher implementiert –
+einzelne Fehler beenden nicht die gesamte Loop.
 
 ## Fehlerbehebung
 
@@ -211,6 +222,7 @@ zurückgesetzt und die Cloud-Verbindung kurz getrennt/wiederhergestellt.
 | "Gerät inaktiv" in Shelly App | Port ≠ 80 | `http_port: 80` in config.yaml |
 | Gerät nicht gefunden | mDNS nicht erreichbar | Geräte im gleichen Subnetz? |
 | Hyper "kein Smart CT" | Bridge nicht in Zendure Cloud | Cloud aktivieren, Key prüfen |
+| Hyper wechselt auf Cloud | UDP-Push unterbrochen | Logs prüfen, Bridge neustarten |
 | Doppelte Geräte in App | MAC stimmt nicht überein | Gleiche MAC überall verwenden |
 | `systemctl stop` hängt | Alter Code ohne Signal-Handler | Neue Version deployen |
 

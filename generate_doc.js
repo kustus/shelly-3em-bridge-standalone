@@ -158,7 +158,7 @@ const doc = new Document({
           children: [],
         }),
         new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 200, after: 60 }, children: [
-          new TextRun({ text: "Version 3.0.0", font: "Arial", size: 24, color: "666666" }),
+          new TextRun({ text: "Version 3.1.0", font: "Arial", size: 24, color: "666666" }),
         ]}),
         new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 60 }, children: [
           new TextRun({ text: "Datum: 13. M\u00e4rz 2026", font: "Arial", size: 24, color: "666666" }),
@@ -318,7 +318,21 @@ const doc = new Document({
         bodyText("Zendure und Marstek parsen JSON-Leistungswerte als Strings und erwarten einen Dezimalpunkt. Die Funktion _decimal_enforce() stellt sicher, dass ganzzahlige Werte (z.B. 0, 100) als 0.001 bzw. 100.001 gesendet werden. Dies verhindert Parsing-Fehler auf dem Hyper."),
 
         heading2("7.3  Compact JSON"),
-        bodyText("UDP-Antworten verwenden kompaktes JSON ohne Leerzeichen (separators=(',',':')). Dies entspricht dem Verhalten der echten Shelly-Firmware und minimiert die UDP-Paketgr\u00f6\u00dfe."),
+        bodyText("UDP-Antworten verwenden kompaktes JSON ohne Leerzeichen (separators=(',',':')). Dies entspricht dem Verhalten der echten Shelly-Firmware und minimiert die UDP-Paketgröße."),
+
+        heading2("7.4  State-Persistenz"),
+        bodyText("Die Bridge speichert den rpc_udp_dst-Wert (das UDP-Ziel für Push-Nachrichten an den Hyper 2000) in einer State-Datei (config.state.json). So bleibt die WiFi-Konfiguration über Neustarts erhalten und der Hyper muss nicht erneut über die Cloud konfiguriert werden."),
+        new Paragraph({ numbering: { reference: "bullets", level: 0 }, children: [new TextRun({ text: "Beim Start: State-Datei wird geladen und rpc_udp_dst wiederhergestellt", font: "Arial", size: 22 })] }),
+        new Paragraph({ numbering: { reference: "bullets", level: 0 }, children: [new TextRun({ text: "Bei Sys.SetConfig: State-Datei wird aktualisiert", font: "Arial", size: 22 })] }),
+        new Paragraph({ numbering: { reference: "bullets", level: 0 }, spacing: { after: 200 }, children: [new TextRun({ text: "Pfad: config.state.json (neben config.yaml)", font: "Arial", size: 22 })] }),
+
+        heading2("7.5  WiFi-Stabilität"),
+        bodyText("Damit der Zendure Hyper 2000 dauerhaft im lokalen WiFi-Modus bleibt und nicht auf Cloud zurückfällt, implementiert die Bridge folgende Maßnahmen:"),
+        new Paragraph({ numbering: { reference: "bullets", level: 0 }, children: [new TextRun({ text: "Push-Intervall 5s: NotifyStatus wird alle 5 Sekunden per UDP gepusht (statt vorher 10s)", font: "Arial", size: 22 })] }),
+        new Paragraph({ numbering: { reference: "bullets", level: 0 }, children: [new TextRun({ text: "Crash-sichere Push-Loop: Ausnahmen werden gefangen und geloggt, statt den Push-Mechanismus zu stoppen", font: "Arial", size: 22 })] }),
+        new Paragraph({ numbering: { reference: "bullets", level: 0 }, children: [new TextRun({ text: "Korrektes dst-Feld: Broadcast-Antworten setzen dst auf die src des anfragenden Geräts", font: "Arial", size: 22 })] }),
+        new Paragraph({ numbering: { reference: "bullets", level: 0 }, children: [new TextRun({ text: "Peer-ID Tracking: NotifyStatus Push nutzt die gelernte peer_id des Hyper als dst", font: "Arial", size: 22 })] }),
+        new Paragraph({ numbering: { reference: "bullets", level: 0 }, spacing: { after: 200 }, children: [new TextRun({ text: "State-Persistenz: rpc_udp_dst wird bei Sys.SetConfig gespeichert und beim Start wiederhergestellt", font: "Arial", size: 22 })] }),
 
         new Paragraph({ children: [new PageBreak()] }),
 
@@ -422,6 +436,7 @@ const doc = new Document({
             new TableRow({ children: [dataCell("Doppelte Ger\u00e4te", 2600), dataCell("MAC ge\u00e4ndert", 2800), dataCell("Ger\u00e4te l\u00f6schen, MAC konstant", 3626)] }),
             new TableRow({ children: [dataCell("address in use", 2600), dataCell("Port 80 belegt", 2800), dataCell("Anderen Dienst stoppen, HA neustarten", 3626)] }),
             new TableRow({ children: [dataCell("MQTT-Fehler", 2600), dataCell("Broker nicht erreichbar", 2800), dataCell("Broker-IP und Topic pr\u00fcfen", 3626)] }),
+            new TableRow({ children: [dataCell("Hyper wechselt auf Cloud", 2600), dataCell("Push-Loop abgest\u00fcrzt / State verloren", 2800), dataCell("Bridge neustarten, Logs pr\u00fcfen", 3626)] }),
             new TableRow({ children: [dataCell("systemctl stop h\u00e4ngt", 2600), dataCell("Alter Code ohne Signal-Handler", 2800), dataCell("Neue Version deployen (os._exit)", 3626)] }),
           ],
         }),
