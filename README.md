@@ -57,7 +57,7 @@ Daher muss die Bridge als `root` laufen.
 
 ```bash
 sudo mkdir -p /opt/shelly-bridge
-sudo cp shelly_bridge.py config.yaml requirements.txt shelly-bridge.service /opt/shelly-bridge/
+sudo cp shelly_bridge.py read_shelly_config.py config.yaml.example requirements.txt shelly-bridge.service /opt/shelly-bridge/
 ```
 
 ### 2. Abhängigkeiten installieren
@@ -93,10 +93,30 @@ cloud:
 wifi_ssid: "MeinWLAN"            # Kosmetisch, wird in der App angezeigt
 ```
 
-**Woher kommt der Cloud-Key?**
-Der JWT-Token wird beim ersten Einrichten des echten Shelly Pro 3EM in der Cloud
-gespeichert. Er kann über `Shelly.GetDeviceInfo` mit `ident=true` ausgelesen werden,
-solange das echte Gerät noch erreichbar ist.
+**Woher kommen MAC und Cloud-Key?**
+
+Am einfachsten mit dem mitgelieferten Tool `read_shelly_config.py`. Das echte
+Shelly Pro 3EM muss dafür eingeschaltet und im Netzwerk erreichbar sein:
+
+```bash
+# Gerätedaten anzeigen
+python3 read_shelly_config.py 192.168.178.50
+
+# config.yaml direkt generieren
+python3 read_shelly_config.py 192.168.178.50 -o config.yaml \
+  --mqtt-broker 192.168.178.16 \
+  --mqtt-topic "stromzaehler/data/chn1/raw" \
+  --wifi-ssid "MeinWLAN"
+
+# Oder: Shelly per mDNS im Netzwerk suchen
+python3 read_shelly_config.py --discover
+```
+
+Das Tool liest MAC-Adresse, Device-ID, Cloud-Key (JWT-Token) und Cloud-Server
+direkt vom Gerät und kann eine fertige `config.yaml` erzeugen.
+
+> **Danach das echte Shelly ausschalten!** Nur ein Gerät darf gleichzeitig mit
+> dem gleichen Cloud-Key verbunden sein.
 
 ### 4. Manuell testen
 
