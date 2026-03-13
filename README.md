@@ -1,0 +1,206 @@
+# Shelly Pro 3EM Bridge – Standalone Edition
+
+Simuliert ein **Shelly Pro 3EM Gen2** Gerät im lokalen Netzwerk. Die Bridge liest
+Leistungsdaten (Watt) von einem MQTT-Broker und stellt sie über alle Shelly-Protokolle
+bereit – so dass ein **Zendure Hyper 2000** (oder Marstek) die Daten als echtes
+Shelly-Gerät erkennt und im **Smart CT Modus** verwendet.
+
+## Funktionsweise
+
+```
+┌──────────────┐     MQTT      ┌───────────────────┐
+│  IR-Leser /  │ ──────────▶  │                   │
+│  Stromzähler │   (Watt)     │  Shelly Bridge    │
+└──────────────┘              │  (shelly_bridge.py)│
+                              │                   │
+                              │  Komponenten:     │
+                              │  ├─ HTTP/WS :80   │──── Shelly App / HA Shelly Integration
+                              │  ├─ mDNS          │──── Geräte-Discovery
+                              │  ├─ UDP :1010/2220│──── Zendure Hyper (lokal WiFi)
+                              │  ├─ UDP :8006     │──── Zendure Hyper (Cloud-Push)
+                              │  └─ Cloud WSS     │──── Shelly Cloud → Zendure Cloud
+                              └───────────────────┘
+```
+
+### Kommunikationswege zum Zendure Hyper 2000
+
+1. **Lokales WiFi (bevorzugt):** Der Hyper sendet UDP-Broadcasts an Ports 1010/2220
+   mit `EM.GetStatus`-Anfragen. Die Bridge antwortet direkt mit den aktuellen
+   Leistungsdaten. Latenz: < 100ms.
+
+2. **Cloud-Relay:** Die Bridge verbindet sich per WebSocket (WSS) mit der Shelly Cloud.
+   Die Zendure Cloud fragt dort die Daten ab. Dieser Weg wird auch genutzt, wenn
+   der Hyper die Bridge beim ersten Mal über die Cloud konfiguriert
+   (`Sys.SetConfig` mit `rpc_udp` Parametern).
+
+3. **UDP RPC Transport (Port 8006):** Nach der Cloud-Konfiguration schickt die Bridge
+   periodisch `NotifyStatus`-Pakete direkt an den Hyper. Dies ist der zweite
+   lokale Kommunikationsweg.
+
+### Warum Port 80?
+
+Die Shelly App (und `aioshelly`) ignoriert den Port aus dem mDNS-Record und verbindet
+sich **immer** auf Port 80. Jeder andere Port führt zu "Gerät inaktiv" in der App.
+Daher muss die Bridge als `root` laufen.
+
+## Voraussetzungen
+
+- Python 3.9+
+- Raspberry Pi (oder anderer Linux-Rechner) im gleichen Netzwerk
+- MQTT-Broker (z.B. Mosquitto) mit einem Topic, das Watt-Werte liefert
+- **Das echte Shelly Pro 3EM muss ausgeschaltet sein**, wenn Cloud aktiviert ist
+  (nur ein Gerät darf gleichzeitig mit dem gleichen Cloud-Key verbunden sein)
+
+## Installation
+
+### 1. Dateien kopieren
+
+```bash
+sudo mkdir -p /opt/shelly-bridge
+sudo cp shelly_bridge.py config.yaml requirements.txt shelly-bridge.service /opt/shelly-bridge/
+```
+
+### 2. Abhängigkeiten installieren
+
+```bash
+cd /opt/shelly-bridge
+sudo pip3 install -r requirements.txt
+```
+
+### 3. Konfiguration anpassen
+
+```bash
+sudo nano /opt/shelly-bridge/config.yaml
+```
+
+```yaml
+mqtt:
+  broker: "192.168.178.16"       # IP des MQTT-Brokers
+  port: 1883
+  topic: "stromzaehler/data/chn1/raw"  # Topic mit Watt-Werten
+  username: ""                   # Leer wenn keine Auth
+  password: ""
+
+device:
+  mac: "AC:15:18:6C:51:D0"      # MAC des echten Shelly Pro 3EM
+  http_port: 80                  # MUSS 80 sein für Shelly App
+
+cloud:
+  enabled: true                  # false = nur lokales WiFi
+  server: "shelly-171-eu.shelly.cloud:6022/jrpc"
+  key: "eyJ..."                  # JWT-Token vom echten Shelly
+
+wifi_ssid: "MeinWLAN"            # Kosmetisch, wird in der App angezeigt
+```
+
+**Woher kommt der Cloud-Key?**
+Der JWT-Token wird beim ersten Einrichten des echten Shelly Pro 3EM in der Cloud
+gespeichert. Er kann über `Shelly.GetDeviceInfo` mit `ident=true` ausgelesen werden,
+solange das echte Gerät noch erreichbar ist.
+
+### 4. Manuell testen
+
+```bash
+sudo python3 /opt/shelly-bridge/shelly_bridge.py -v     # INFO-Level
+sudo python3 /opt/shelly-bridge/shelly_bridge.py -vv    # DEBUG-Level
+```
+
+Ohne `-v` läuft die Bridge im WARNING-Modus (nur eine Startmeldung, keine
+laufenden Logs).
+
+### 5. Als systemd-Service installieren
+
+```bash
+sudo cp /opt/shelly-bridge/shelly-bridge.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable shelly-bridge
+sudo systemctl start shelly-bridge
+```
+
+### 6. Status prüfen
+
+```bash
+sudo systemctl status shelly-bridge
+sudo journalctl -u shelly-bridge -f
+```
+
+## Service-Verwaltung
+
+```bash
+sudo systemctl start shelly-bridge     # Starten
+sudo systemctl stop shelly-bridge      # Stoppen (sofort, < 1 Sekunde)
+sudo systemctl restart shelly-bridge   # Neustart
+sudo systemctl disable shelly-bridge   # Autostart deaktivieren
+```
+
+## Architektur
+
+Die Bridge besteht aus sechs Komponenten in einer einzigen Python-Datei:
+
+| Komponente | Klasse | Funktion |
+|---|---|---|
+| **MQTT Subscriber** | `MqttSubscriber` | Empfängt Watt-Werte vom Broker |
+| **HTTP/WS Server** | `HttpServer` | Shelly Gen2 RPC-Protokoll (Port 80) |
+| **mDNS Registrar** | `MdnsRegistrar` | `_shelly._tcp` + `_http._tcp` Discovery |
+| **UDP Broadcast** | `UdpBroadcastListener` | Beantwortet Broadcasts auf 1010/2220 |
+| **UDP Transport** | `UdpRpcTransport` | Push-Kanal zum Hyper (Port 8006) |
+| **Cloud Client** | `CloudClient` | WebSocket-Verbindung zur Shelly Cloud |
+
+### Datenfluss
+
+1. MQTT-Nachricht mit Watt-Wert trifft ein
+2. `MeterData` wird aktualisiert (Power, Strom, Energie)
+3. Alle aktiven Kanäle werden benachrichtigt:
+   - WebSocket-Clients erhalten `NotifyStatus`
+   - UDP Transport schickt `NotifyStatus` an den Hyper (rate-limited: max 1x/2s)
+   - Cloud Client pusht periodisch (alle 30s)
+4. Auf eingehende Anfragen (HTTP, WS, UDP Broadcast, UDP RPC) wird mit
+   den aktuellen Daten geantwortet
+
+### Protokoll-Details
+
+Die Bridge implementiert das vollständige **Shelly Gen2 RPC-Protokoll**:
+
+- `Shelly.GetDeviceInfo` – Geräte-Identität (Modell, MAC, Firmware)
+- `Shelly.GetStatus` / `Shelly.GetConfig` – Vollstatus/Konfiguration
+- `Shelly.GetComponents` – Komponentenliste
+- `EM.GetStatus` – Aktuelle Leistungsdaten (3 Phasen)
+- `EMData.GetStatus` / `EMData.GetData` – Energiezähler
+- `Sys.SetConfig` – Konfiguration (rpc_udp für Hyper-Kommunikation)
+- `Shelly.Reboot` – Simulierter Neustart
+- ~60 weitere Methoden (stubs) für App-Kompatibilität
+
+## Wichtige technische Details
+
+### Decimal-Enforce
+Einige Geräte (Zendure, Marstek) parsen Leistungswerte als Strings und erwarten
+einen Dezimalpunkt. `0` wird daher als `0.001` gesendet, `100.0` als `100.001`.
+
+### Compact JSON
+UDP-Antworten verwenden kompaktes JSON ohne Leerzeichen (`separators=(",",":")`)
+– identisch zum echten Shelly-Firmware-Verhalten.
+
+### Simulated Restart
+Wenn die Cloud oder der Hyper einen Reboot anfordern, wird der Uptime-Counter
+zurückgesetzt und die Cloud-Verbindung kurz getrennt/wiederhergestellt.
+
+## Fehlerbehebung
+
+| Problem | Ursache | Lösung |
+|---|---|---|
+| "Gerät inaktiv" in Shelly App | Port ≠ 80 | `http_port: 80` in config.yaml |
+| Gerät nicht gefunden | mDNS nicht erreichbar | Geräte im gleichen Subnetz? |
+| Hyper "kein Smart CT" | Bridge nicht in Zendure Cloud | Cloud aktivieren, Key prüfen |
+| Doppelte Geräte in App | MAC stimmt nicht überein | Gleiche MAC überall verwenden |
+| `systemctl stop` hängt | Alter Code ohne Signal-Handler | Neue Version deployen |
+
+## Parallelbetrieb mit HA-Integration
+
+Es gibt eine zweite Version dieser Bridge als **Home Assistant Custom Integration**
+(Verzeichnis `shelly_3em_bridge`). **Nur eine Version darf gleichzeitig laufen**,
+da beide die gleichen Ports (80, 1010, 2220, 8006) und die gleiche Geräte-ID
+verwenden.
+
+- Standalone stoppen: `sudo systemctl stop shelly-bridge && sudo systemctl disable shelly-bridge`
+- HA-Integration nutzen: Integration in HA einrichten, HA neustarten
+- Zurück zur Standalone: HA-Integration entfernen, `sudo systemctl enable --now shelly-bridge`

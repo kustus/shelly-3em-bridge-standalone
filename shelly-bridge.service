@@ -1,0 +1,16 @@
+[Unit]
+Description=Shelly Pro 3EM Bridge (Standalone)
+After=network-online.target mosquitto.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/shelly-bridge
+ExecStart=/usr/bin/python3 /opt/shelly-bridge/shelly_bridge.py -c /opt/shelly-bridge/config.yaml -v
+Restart=always
+RestartSec=10
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

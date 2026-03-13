@@ -1,0 +1,4 @@
+aiohttp>=3.9
+paho-mqtt>=1.6
+zeroconf>=0.80
+pyyaml>=6.0
