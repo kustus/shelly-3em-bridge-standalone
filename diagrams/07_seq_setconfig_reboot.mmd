@@ -1,0 +1,38 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#4A90D9', 'primaryTextColor': '#fff', 'primaryBorderColor': '#2E6AB0', 'lineColor': '#5B6770', 'actorLineColor': '#5B6770', 'signalColor': '#5B6770', 'fontSize': '14px' }, 'sequence': { 'mirrorActors': false, 'showSequenceNumbers': true }}}%%
+
+sequenceDiagram
+    participant ZC as ☁️ Zendure Cloud
+    participant SC as ☁️ Shelly Cloud
+    participant CC as CloudClient
+    participant SB as ShellyBridge
+    participant URT as UdpRpcTransport
+
+    Note over ZC,URT: Zendure konfiguriert lokale Kommunikation
+
+    ZC->>SC: Sys.SetConfig<br/>{config: {rpc_udp:<br/>{dst_addr: "192.168.178.50:8006"}}}
+    SC->>CC: Sys.SetConfig (WS Frame)
+
+    CC->>SB: rpc_udp_dst = "192.168.178.50:8006"
+    CC->>SB: _cfg_rev += 1
+    CC-->>SC: {restart_required: true,<br/>config: {rpc_udp: ...}}
+
+    Note over CC,SC: Reboot-Anforderung
+
+    SC->>CC: Shelly.Reboot
+    CC->>SB: simulate_restart()<br/>→ _boot_time reset
+    CC-->>SC: {result: null}
+
+    CC->>CC: WebSocket trennen
+    CC->>CC: Warte 2 Sekunden
+    CC->>SC: WebSocket Reconnect
+
+    Note over CC,URT: UDP Transport starten
+
+    CC->>URT: start()<br/>Bind :8006
+    URT->>URT: _push_loop() starten
+
+    loop Alle 2 Sekunden (bei neuen Daten)
+        URT->>ZC: UDP :8006 → Hyper<br/>NotifyStatus<br/>{a_act_power: 178.501}
+    end
+
+    Note over ZC,URT: Ab jetzt: Lokaler WiFi-Pfad aktiv<br/>Latenz < 100ms

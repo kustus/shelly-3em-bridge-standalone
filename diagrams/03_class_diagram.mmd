@@ -1,0 +1,125 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#4A90D9', 'primaryTextColor': '#fff', 'primaryBorderColor': '#2E6AB0', 'lineColor': '#5B6770', 'fontSize': '13px' }}}%%
+
+classDiagram
+    direction TB
+
+    class MeterData {
+        +float power_w
+        +float voltage_v
+        +float frequency_hz
+        +float total_energy_wh
+        +float last_update
+        +float current_a
+        +to_em_status() dict
+        +to_em_status_udp() dict
+        +to_em1_status_udp() dict
+        +to_emdata_status() dict
+    }
+
+    class ShellyBridge {
+        +dict config
+        +MeterData meter
+        +str host_ip
+        +str rpc_udp_dst
+        +int rpc_udp_port
+        +UdpRpcTransport udp_transport
+        +str mac_clean
+        +str mac_colon
+        +str device_id
+        +str wifi_ssid
+        -float _boot_time
+        -int _cfg_rev
+        -set _ws_queues
+        +get_device_info(ident) dict
+        +simulate_restart() void
+        +get_full_status() dict
+        +get_full_config() dict
+        +dispatch_rpc(method, params) dict
+        +ws_subscribe() Queue
+        +ws_unsubscribe(q) void
+        +notify_ws_clients(data) void
+    }
+
+    class MqttSubscriber {
+        -ShellyBridge _bridge
+        -Client _client
+        -Thread _thread
+        +start() void
+        +stop() void
+        -_on_connect(client, flags, rc) void
+        -_on_message(client, msg) void
+    }
+
+    class HttpServer {
+        -ShellyBridge _bridge
+        -Application _app
+        -TCPSite _site
+        +start() void
+        +stop() void
+        -_handle_rpc(request) Response
+        -_handle_shelly(request) Response
+        -_handle_ws(request) WebSocketResponse
+        -_handle_describe(request) Response
+    }
+
+    class MdnsRegistrar {
+        -ShellyBridge _bridge
+        -Zeroconf _zc
+        -list _infos
+        +start() void
+        +stop() void
+    }
+
+    class UdpBroadcastListener {
+        -ShellyBridge _bridge
+        -list _transports
+        +start() void
+        +stop() void
+    }
+
+    class _BroadcastProtocol {
+        -ShellyBridge _bridge
+        +datagram_received(data, addr) void
+        -_build_response(method) bytes
+    }
+
+    class UdpRpcTransport {
+        -ShellyBridge _bridge
+        -DatagramTransport _transport
+        -str _dst_ip
+        -int _dst_port
+        -float _last_push
+        -Task _push_task
+        +start() void
+        +stop() void
+        +trigger_push() void
+        -_push_loop() void
+        -_dispatch_rpc(method, params) dict
+    }
+
+    class _UdpProtocol {
+        -UdpRpcTransport _transport_ref
+        +datagram_received(data, addr) void
+    }
+
+    class CloudClient {
+        -ShellyBridge _bridge
+        -WebSocket _ws
+        -Task _task
+        -bool _connected
+        +start() void
+        +stop() void
+        -_run() void
+        -_handle_frame(data) void
+        -_push_status() void
+    }
+
+    ShellyBridge "1" *-- "1" MeterData : contains
+    MqttSubscriber --> ShellyBridge : updates
+    HttpServer --> ShellyBridge : reads
+    MdnsRegistrar --> ShellyBridge : reads
+    UdpBroadcastListener --> ShellyBridge : reads
+    UdpRpcTransport --> ShellyBridge : reads
+    CloudClient --> ShellyBridge : reads/writes
+    UdpBroadcastListener ..> _BroadcastProtocol : creates
+    UdpRpcTransport ..> _UdpProtocol : creates

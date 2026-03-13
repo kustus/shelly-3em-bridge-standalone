@@ -1,0 +1,17 @@
+# Private config with real credentials
+config.yaml
+
+# Node.js build artifacts (docx generation)
+node_modules/
+package-lock.json
+package.json
+
+# Rendered diagram PNGs (regenerate with: npx mmdc -i diagrams/XX.mmd -o diagrams/XX.png)
+diagrams/*.png
+
+# Generated documentation (regenerate with: node generate_doc.js)
+*.docx
+
+# Python
+__pycache__/
+*.pyc

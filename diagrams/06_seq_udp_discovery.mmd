@@ -1,0 +1,26 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#4A90D9', 'primaryTextColor': '#fff', 'primaryBorderColor': '#2E6AB0', 'lineColor': '#5B6770', 'actorLineColor': '#5B6770', 'signalColor': '#5B6770', 'fontSize': '14px' }, 'sequence': { 'mirrorActors': false, 'showSequenceNumbers': true }}}%%
+
+sequenceDiagram
+    participant HYP as ⚡ Zendure Hyper 2000
+    participant NET as 🌐 LAN (Broadcast)
+    participant UBL as UdpBroadcastListener<br/>:1010 / :2220
+    participant MD as MeterData
+    participant SB as ShellyBridge
+
+    Note over HYP,UBL: Discovery-Phase (periodisch)
+
+    HYP->>NET: UDP Broadcast an :1010<br/>{"method": "EM.GetStatus"}
+    NET->>UBL: Empfang auf Port 1010
+
+    UBL->>MD: to_em_status_udp()
+    UBL->>SB: get_device_info()
+
+    UBL->>HYP: UDP Unicast Response<br/>{"src": "shellypro3em-...",<br/> "result": {a_act_power: 178.501}}
+
+    Note over HYP,UBL: Zweiter Port (Fallback)
+
+    HYP->>NET: UDP Broadcast an :2220<br/>{"method": "EM.GetStatus"}
+    NET->>UBL: Empfang auf Port 2220
+    UBL->>HYP: UDP Unicast Response<br/>(identisches Format)
+
+    Note over HYP: Hyper erkennt Bridge als<br/>echtes Shelly Pro 3EM<br/>→ Smart CT Modus aktiv

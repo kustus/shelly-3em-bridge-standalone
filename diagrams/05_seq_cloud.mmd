@@ -1,0 +1,35 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#4A90D9', 'primaryTextColor': '#fff', 'primaryBorderColor': '#2E6AB0', 'lineColor': '#5B6770', 'actorLineColor': '#5B6770', 'signalColor': '#5B6770', 'fontSize': '14px' }, 'sequence': { 'mirrorActors': false, 'showSequenceNumbers': true }}}%%
+
+sequenceDiagram
+    participant CC as CloudClient
+    participant SC as ☁️ Shelly Cloud
+    participant ZC as ☁️ Zendure Cloud
+    participant HYP as ⚡ Zendure Hyper
+
+    Note over CC,SC: Verbindungsaufbau
+
+    CC->>SC: WebSocket Connect<br/>wss://shelly-171-eu:6022/jrpc
+    SC-->>CC: Connected
+
+    CC->>SC: Shelly.GetDeviceInfo<br/>(ident=true, mit JWT-Key)
+    SC-->>CC: OK
+
+    Note over CC,SC: Periodischer Status-Push (alle 30s)
+
+    loop Alle 30 Sekunden
+        CC->>SC: NotifyStatus<br/>{em:0: {a_act_power: 178.5}}
+        SC->>ZC: Relay Status
+        ZC->>HYP: Leistungsdaten Update
+    end
+
+    Note over SC,HYP: Cloud-Konfiguration
+
+    ZC->>SC: Sys.SetConfig<br/>{rpc_udp: {dst_addr: "ip:8006"}}
+    SC->>CC: Sys.SetConfig Request
+    CC-->>SC: {restart_required: true}
+    SC->>CC: Shelly.Reboot
+    CC->>CC: simulate_restart()<br/>Uptime Reset
+    CC-->>SC: Reboot OK
+    CC->>SC: Reconnect nach 2s
+
+    Note over CC,HYP: Danach: Lokale WiFi-Kommunikation aktiv

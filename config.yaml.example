@@ -1,0 +1,22 @@
+# Shelly Pro 3EM Bridge – Standalone Configuration
+# Copy this file to config.yaml and adjust values for your setup:
+#   cp config.yaml.example config.yaml
+
+mqtt:
+  broker: "192.168.178.16"          # IP of your MQTT broker
+  port: 1883
+  topic: "power/current"            # Topic delivering Watt values as plain float
+  username: ""                      # Leave empty if no auth required
+  password: ""
+
+device:
+  mac: "AA:BB:CC:DD:EE:FF"          # MAC of your real Shelly Pro 3EM (must match cloud key)
+  http_port: 80                     # Must be 80 for Shelly App / Zendure Hyper discovery
+
+cloud:
+  enabled: true                     # Set to false for local-only operation
+  server: "shelly-171-eu.shelly.cloud:6022/jrpc"
+  key: "YOUR_JWT_TOKEN_HERE"        # JWT token from real Shelly Pro 3EM (Shelly.GetDeviceInfo with ident=true)
+
+# WiFi SSID reported in status (cosmetic, for Shelly App display)
+wifi_ssid: "MyWiFi"

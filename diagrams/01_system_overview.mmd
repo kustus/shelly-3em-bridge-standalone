@@ -1,0 +1,53 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#4A90D9', 'primaryTextColor': '#fff', 'primaryBorderColor': '#2E6AB0', 'lineColor': '#5B6770', 'secondaryColor': '#E8F4FD', 'tertiaryColor': '#F0F4F8', 'fontSize': '14px' }}}%%
+
+graph LR
+    subgraph Extern["Externe Systeme"]
+        IR["🔌 IR-Leser /<br/>Stromzähler"]
+        MQTT["📡 MQTT Broker<br/>(Mosquitto)"]
+        CLOUD["☁️ Shelly Cloud<br/>(WSS)"]
+        ZCLOUD["☁️ Zendure Cloud"]
+    end
+
+    subgraph Bridge["Shelly Pro 3EM Bridge"]
+        direction TB
+        MSUB["MqttSubscriber<br/>paho-mqtt"]
+        CORE["ShellyBridge<br/>+ MeterData"]
+        HTTP["HttpServer<br/>:80 HTTP/WS"]
+        MDNS["MdnsRegistrar<br/>mDNS/Zeroconf"]
+        UDP["UdpBroadcastListener<br/>:1010 / :2220"]
+        UDPT["UdpRpcTransport<br/>:8006"]
+        CC["CloudClient<br/>WSS"]
+    end
+
+    subgraph Clients["Clients"]
+        APP["📱 Shelly App"]
+        HYPER["⚡ Zendure Hyper<br/>2000"]
+        HAINT["🏠 Home Assistant<br/>Shelly Integration"]
+    end
+
+    IR -->|"Watt (Float)"| MQTT
+    MQTT -->|"subscribe"| MSUB
+    MSUB -->|"update"| CORE
+    CORE --> HTTP
+    CORE --> UDP
+    CORE --> UDPT
+    CORE --> CC
+
+    HTTP -->|"HTTP/WS RPC"| APP
+    HTTP -->|"HTTP/WS RPC"| HAINT
+    MDNS -.->|"Discovery"| APP
+    MDNS -.->|"Discovery"| HAINT
+    UDP -->|"UDP Response"| HYPER
+    HYPER -->|"UDP Broadcast"| UDP
+    UDPT -->|"NotifyStatus"| HYPER
+    CC <-->|"WSS"| CLOUD
+    CLOUD <-->|"Relay"| ZCLOUD
+    ZCLOUD <-->|"Config"| HYPER
+
+    classDef bridge fill:#4A90D9,stroke:#2E6AB0,color:#fff,stroke-width:2px
+    classDef extern fill:#6C757D,stroke:#495057,color:#fff,stroke-width:1px
+    classDef client fill:#28A745,stroke:#1E7E34,color:#fff,stroke-width:2px
+
+    class MSUB,CORE,HTTP,MDNS,UDP,UDPT,CC bridge
+    class IR,MQTT,CLOUD,ZCLOUD extern
+    class APP,HYPER,HAINT client

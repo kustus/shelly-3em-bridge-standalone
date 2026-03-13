@@ -1,0 +1,44 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#4A90D9', 'primaryTextColor': '#fff', 'primaryBorderColor': '#2E6AB0', 'lineColor': '#5B6770', 'secondaryColor': '#E8F4FD', 'fontSize': '14px' }}}%%
+
+graph TB
+    subgraph shelly_bridge_py["📦 shelly_bridge.py"]
+        direction TB
+
+        subgraph DataLayer["Datenschicht"]
+            MD["MeterData<br/>━━━━━━━━━━━━<br/>power_w: float<br/>voltage_v: float<br/>frequency_hz: float<br/>total_energy_wh: float<br/>━━━━━━━━━━━━<br/>to_em_status()<br/>to_em_status_udp()<br/>to_emdata_status()"]
+        end
+
+        subgraph CoreLayer["Kernschicht"]
+            SB["ShellyBridge<br/>━━━━━━━━━━━━<br/>config: dict<br/>meter: MeterData<br/>host_ip: str<br/>━━━━━━━━━━━━<br/>get_device_info()<br/>get_full_status()<br/>get_full_config()<br/>simulate_restart()"]
+        end
+
+        subgraph InputLayer["Eingangsschicht"]
+            MS["MqttSubscriber<br/>━━━━━━━━━━━━<br/>paho-mqtt Client<br/>━━━━━━━━━━━━<br/>start() / stop()"]
+        end
+
+        subgraph OutputLayer["Ausgangsschicht (Protokolle)"]
+            HS["HttpServer<br/>:80<br/>━━━━━━━━━━━━<br/>aiohttp Server<br/>HTTP + WebSocket<br/>Shelly RPC"]
+            MR["MdnsRegistrar<br/>━━━━━━━━━━━━<br/>Zeroconf<br/>_shelly._tcp<br/>_http._tcp"]
+            UBL["UdpBroadcastListener<br/>:1010 / :2220<br/>━━━━━━━━━━━━<br/>Broadcast Response<br/>EM.GetStatus"]
+            URT["UdpRpcTransport<br/>:8006<br/>━━━━━━━━━━━━<br/>Push-Kanal<br/>NotifyStatus"]
+            CLC["CloudClient<br/>WSS :6022<br/>━━━━━━━━━━━━<br/>Shelly Cloud<br/>RPC Relay"]
+        end
+    end
+
+    MS -->|"MQTT Watt-Wert"| MD
+    MD -->|"Daten bereit"| SB
+    SB --> HS
+    SB --> MR
+    SB --> UBL
+    SB --> URT
+    SB --> CLC
+
+    classDef data fill:#FFC107,stroke:#D4A006,color:#333,stroke-width:2px
+    classDef core fill:#DC3545,stroke:#BD2130,color:#fff,stroke-width:2px
+    classDef input fill:#17A2B8,stroke:#117A8B,color:#fff,stroke-width:2px
+    classDef output fill:#28A745,stroke:#1E7E34,color:#fff,stroke-width:2px
+
+    class MD data
+    class SB core
+    class MS input
+    class HS,MR,UBL,URT,CLC output

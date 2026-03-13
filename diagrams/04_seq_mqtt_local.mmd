@@ -1,0 +1,32 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#4A90D9', 'primaryTextColor': '#fff', 'primaryBorderColor': '#2E6AB0', 'lineColor': '#5B6770', 'actorLineColor': '#5B6770', 'signalColor': '#5B6770', 'fontSize': '14px', 'sequenceNumberColor': '#fff' }, 'sequence': { 'mirrorActors': false, 'showSequenceNumbers': true }}}%%
+
+sequenceDiagram
+    participant IR as 🔌 IR-Leser
+    participant MQTT as 📡 MQTT Broker
+    participant SUB as MqttSubscriber
+    participant MD as MeterData
+    participant SB as ShellyBridge
+    participant UDP as UdpBroadcastListener
+    participant URT as UdpRpcTransport
+    participant WS as WebSocket Clients
+    participant HYP as ⚡ Zendure Hyper
+
+    IR->>MQTT: publish "178.5" (Watt)
+    MQTT->>SUB: on_message(topic, "178.5")
+    SUB->>MD: power_w = 178.5<br/>Energie akkumulieren
+    SUB->>SB: notify_ws_clients()
+
+    Note over SB,WS: WebSocket-Benachrichtigung
+
+    SB->>WS: NotifyStatus (JSON-RPC)
+
+    Note over HYP,UDP: Lokale WiFi-Abfrage (parallel)
+
+    HYP->>UDP: UDP Broadcast :1010<br/>EM.GetStatus
+    UDP->>MD: to_em_status_udp()
+    UDP->>HYP: UDP Response<br/>{a_act_power: 178.501}
+
+    Note over URT,HYP: Push-Kanal (rate-limited 2s)
+
+    URT->>MD: to_em_status_udp()
+    URT->>HYP: UDP :8006<br/>NotifyStatus<br/>{a_act_power: 178.501}
