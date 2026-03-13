@@ -16,25 +16,25 @@ Shelly-Gerät erkennt und im **Smart CT Modus** verwendet.
                               │  Komponenten:     │
                               │  ├─ HTTP/WS :80   │──── Shelly App / HA Shelly Integration
                               │  ├─ mDNS          │──── Geräte-Discovery
-                              │  ├─ UDP :1010/2220│──── Zendure Hyper (lokal WiFi)
-                              │  ├─ UDP :8006     │──── Zendure Hyper (Cloud-Push)
+                              │  ├─ UDP :1010/2220│──── Zendure Hyper 2000 (lokal WiFi)
+                              │  ├─ UDP :8006     │──── Zendure Hyper 2000 (Cloud-Push)
                               │  └─ Cloud WSS     │──── Shelly Cloud → Zendure Cloud
                               └───────────────────┘
 ```
 
 ### Kommunikationswege zum Zendure Hyper 2000
 
-1. **Lokales WiFi (bevorzugt):** Der Hyper sendet UDP-Broadcasts an Ports 1010/2220
+1. **Lokales WiFi (bevorzugt):** Der Hyper 2000 sendet UDP-Broadcasts an Ports 1010/2220
    mit `EM.GetStatus`-Anfragen. Die Bridge antwortet direkt mit den aktuellen
    Leistungsdaten. Latenz: < 100ms.
 
 2. **Cloud-Relay:** Die Bridge verbindet sich per WebSocket (WSS) mit der Shelly Cloud.
    Die Zendure Cloud fragt dort die Daten ab. Dieser Weg wird auch genutzt, wenn
-   der Hyper die Bridge beim ersten Mal über die Cloud konfiguriert
+   der Hyper 2000 die Bridge beim ersten Mal über die Cloud konfiguriert
    (`Sys.SetConfig` mit `rpc_udp` Parametern).
 
 3. **UDP RPC Transport (Port 8006):** Nach der Cloud-Konfiguration schickt die Bridge
-   periodisch `NotifyStatus`-Pakete direkt an den Hyper. Dies ist der zweite
+   periodisch `NotifyStatus`-Pakete direkt an den Hyper 2000. Dies ist der zweite
    lokale Kommunikationsweg.
 
 ### Warum Port 80?
@@ -163,7 +163,7 @@ Die Bridge besteht aus sechs Komponenten in einer einzigen Python-Datei:
 | **HTTP/WS Server** | `HttpServer` | Shelly Gen2 RPC-Protokoll (Port 80) |
 | **mDNS Registrar** | `MdnsRegistrar` | `_shelly._tcp` + `_http._tcp` Discovery |
 | **UDP Broadcast** | `UdpBroadcastListener` | Beantwortet Broadcasts auf 1010/2220 |
-| **UDP Transport** | `UdpRpcTransport` | Push-Kanal zum Hyper (Port 8006) |
+| **UDP Transport** | `UdpRpcTransport` | Push-Kanal zum Hyper 2000 (Port 8006) |
 | **Cloud Client** | `CloudClient` | WebSocket-Verbindung zur Shelly Cloud |
 
 ### Datenfluss
@@ -172,7 +172,7 @@ Die Bridge besteht aus sechs Komponenten in einer einzigen Python-Datei:
 2. `MeterData` wird aktualisiert (Power, Strom, Energie)
 3. Alle aktiven Kanäle werden benachrichtigt:
    - WebSocket-Clients erhalten `NotifyStatus`
-   - UDP Transport schickt `NotifyStatus` an den Hyper (rate-limited: max 1x/2s)
+   - UDP Transport schickt `NotifyStatus` an den Hyper 2000 (rate-limited: max 1x/2s)
    - Cloud Client pusht periodisch (alle 30s)
 4. Auf eingehende Anfragen (HTTP, WS, UDP Broadcast, UDP RPC) wird mit
    den aktuellen Daten geantwortet
@@ -186,7 +186,7 @@ Die Bridge implementiert das vollständige **Shelly Gen2 RPC-Protokoll**:
 - `Shelly.GetComponents` – Komponentenliste
 - `EM.GetStatus` – Aktuelle Leistungsdaten (3 Phasen)
 - `EMData.GetStatus` / `EMData.GetData` – Energiezähler
-- `Sys.SetConfig` – Konfiguration (rpc_udp für Hyper-Kommunikation)
+- `Sys.SetConfig` – Konfiguration (rpc_udp für Hyper 2000-Kommunikation)
 - `Shelly.Reboot` – Simulierter Neustart
 - ~60 weitere Methoden (stubs) für App-Kompatibilität
 
