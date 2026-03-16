@@ -16,3 +16,7 @@ diagrams/*.png
 # Python
 __pycache__/
 *.pyc
+
+# IDE & Tools
+.claude/
+*.code-workspace
