@@ -53,6 +53,10 @@ Daher muss die Bridge als `root` laufen.
 
 ## Installation
 
+> 📖 **Ausführliche Schritt-für-Schritt-Anleitung inkl. Stolperfallen (Port 80 exklusiv
+> frei machen, Abhängigkeiten im richtigen Python, Verifikation):** siehe [INSTALL.md](INSTALL.md).
+> Die folgende Kurzfassung reicht für Standardfälle.
+
 ### 1. Dateien kopieren
 
 ```bash
@@ -219,6 +223,8 @@ einzelne Fehler beenden nicht die gesamte Loop.
 
 | Problem | Ursache | Lösung |
 |---|---|---|
+| `address already in use` (Port 80), Dienst im Crash-Loop | Anderer Webserver belegt Port 80 (Apache/nginx/lighttpd/Pi-hole) | Port 80 exklusiv frei machen – siehe [INSTALL.md, Schritt 2](INSTALL.md#2-port-80-exklusiv-frei-machen--wichtigster-schritt) |
+| `ModuleNotFoundError: No module named 'aiohttp'` | Abhängigkeiten im falschen Python | Für `/usr/bin/python3` installieren – siehe [INSTALL.md, Schritt 4](INSTALL.md#4-abhängigkeiten-installieren--in-den-richtigen-python) |
 | "Gerät inaktiv" in Shelly App | Port ≠ 80 | `http_port: 80` in config.yaml |
 | Gerät nicht gefunden | mDNS nicht erreichbar | Geräte im gleichen Subnetz? |
 | Hyper "kein Smart CT" | Bridge nicht in Zendure Cloud | Cloud aktivieren, Key prüfen |
